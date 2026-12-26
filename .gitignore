@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+sao_luu/
+du_lieu/*-journal
+du_lieu/*-wal
+du_lieu/*-shm
