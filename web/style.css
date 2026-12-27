@@ -37,3 +37,15 @@ dialog{border:0;border-radius:14px;padding:0;width:min(980px,94vw);max-height:90
 #phieu-in{display:none}
 @media(max-width:900px){#dau{flex-wrap:wrap;gap:0 16px;padding:0 14px}nav a{padding:10px}main{padding:16px 14px 60px}.luoi>*{grid-column:span 12!important}.so{grid-template-columns:repeat(2,1fr)}.loc,.chon,.hai{grid-template-columns:1fr}.bieu>*{grid-column:span 6!important}}
 @media print{@page{size:A4;margin:18mm 15mm 18mm 25mm}body{background:#fff;font:12.5pt/1.35 "Times New Roman",serif;color:#000}#dau,#bao,main>:not(#phieu-in),dialog{display:none!important}main{padding:0;max-width:none}#phieu-in{display:block}#phieu-in table{font-size:11pt}#phieu-in th,#phieu-in td{border:1px solid #000;padding:4px 6px;background:none;color:#000;position:static}#phieu-in h1{font-size:14pt;text-align:center}#phieu-in h3{font-size:12.5pt}tr{break-inside:avoid}}
+
+/* Sổ điều hành */
+.the-chon{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--vien);margin-bottom:18px}.the-chon a{padding:10px 14px;text-decoration:none;color:var(--mo);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px}.the-chon a.dang{color:var(--chinh);border-color:var(--chinh)}
+th.p,td.p{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}a.lien{text-decoration:none}a.lien:hover{text-decoration:underline}
+.so.bon{grid-template-columns:repeat(4,1fr)}.so.bon>div{background:var(--mat);border:1px solid var(--vien);border-radius:12px;padding:14px 16px;font-size:14px;color:var(--mo)}.so.bon b{font-size:22px;color:var(--chinh);font-variant-numeric:tabular-nums}
+.o-tin{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 22px}.ky{margin:0 0 6px}.loi-nho{color:var(--ko)}.mo-nhat{opacity:.55}.duong{overflow-wrap:anywhere}[hidden]{display:none!important}
+.canh ul{margin:6px 0 0;padding-left:20px}
+@media(max-width:900px){.so.bon{grid-template-columns:repeat(2,1fr)}.so.bon b{font-size:17px}#loc-thuong,#loc-thulao{grid-template-columns:1fr!important}}
+.gon{white-space:nowrap}td .ky{min-width:230px}
+@media(max-width:900px){nav{flex-wrap:wrap;overflow:visible}}
+td .chip+.nho,td .nho+.nho{margin-top:4px}#loc-kh select,#loc-sl select{min-width:110px}
+.hop-dau button{flex:none}

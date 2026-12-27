@@ -16,6 +16,8 @@ from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import csdl
+import dieu_hanh
+import quan_tri
 import doc_don
 import so_khop
 import tieu_chi
@@ -28,8 +30,7 @@ khoa_ghi, khoa_cm = threading.RLock(), threading.RLock()
 _cm = {"tv": None, "hs": None, "phien": 0, "hs_phien": -1}
 
 
-class Loi(Exception):
-    pass
+Loi = dieu_hanh.Loi
 
 
 # ---------------------------------------------------------------- so khớp
@@ -104,6 +105,7 @@ def chi_tiet(c, i):
     d["xet"] = [dict(x) for x in c.execute("SELECT * FROM xet WHERE ho_so_id=? ORDER BY COALESCE(ngay,'9999'),id", (i,))]
     d["kiem_tra"] = [{**dict(x), "tra_loi": json.loads(x["tra_loi"] or "{}"), "trung": json.loads(x["trung"] or "{}"), "ket_luan": json.loads(x["ket_luan"] or "{}")}
                      for x in c.execute("SELECT * FROM kiem_tra WHERE ho_so_id=? ORDER BY id DESC", (i,))]
+    d["co_so"] = bool(c.execute("SELECT 1 FROM dh WHERE ho_so_id=?", (i,)).fetchone())
     return d
 
 
@@ -174,6 +176,8 @@ def luu_ho_so(c, d):
             raise Loi("Không tìm thấy hồ sơ.")
         if d.get("sua_luc_cu", cu["sua_luc"]) != cu["sua_luc"]:
             raise Loi("Hồ sơ vừa được sửa ở cửa sổ khác. Mở lại hồ sơ rồi sửa tiếp.")
+        if v["loai"] != cu["loai"] and c.execute("SELECT 1 FROM dh WHERE ho_so_id=?", (d["id"],)).fetchone():
+            raise Loi("Hồ sơ đang có trong sổ điều hành nên không đổi loại được.")
         doi = [k for k in csdl.COT if k in d and (cu[k] or None) != (v[k] or None)]
         if doi:
             c.execute(f"UPDATE ho_so SET {','.join(k + '=?' for k in doi)}, sua_luc=? WHERE id=?", [v[k] for k in doi] + [datetime.now().isoformat(sep=" "), d["id"]])
@@ -266,6 +270,8 @@ def xuat_excel(c):
           [[r["ma"], r["ten"], csdl.CAP[r["cap"]], csdl.KET_QUA[r["ket_qua"]], r["ngay"], r["van_ban"], r["y_kien"], r["nguon"]] for r in c.execute("SELECT h.ma,h.ten,x.* FROM xet x JOIN ho_so h ON h.id=x.ho_so_id WHERE h.da_xoa=0 ORDER BY h.id,x.ngay")])
     trang("Phiếu kiểm tra", ["Mã", "Tên", "Loại kiểm tra", "Kết luận đề xuất", "Lúc"], [14, 60, 20, 50, 20],
           [[r["ma"], r["ten"], {"trien_khai": "Triển khai", "cong_nhan": "Công nhận", "nhiem_vu": "Nhiệm vụ KHCN"}[r["loai"]], json.loads(r["ket_luan"])["ket_luan"], r["luc"]] for r in c.execute("SELECT h.ma,h.ten,k.* FROM kiem_tra k JOIN ho_so h ON h.id=k.ho_so_id WHERE h.da_xoa=0 ORDER BY k.id DESC")])
+    dieu_hanh.trang_excel(c, trang, danh_sach(c))
+    quan_tri.trang_excel(c, trang)
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()
@@ -327,14 +333,18 @@ class XuLy(BaseHTTPRequestHandler):
         if p == "/api/ping":
             return self.tra(200, {"ung_dung": "SKKHCN"})
         if p == "/api/khoi_dong":
-            return self.tra(200, dict(loai=csdl.LOAI, cap=csdl.CAP, ket_qua=csdl.KET_QUA, cau_hoi=tieu_chi.CAU_HOI, uu_tien=tieu_chi.UU_TIEN))
+            return self.tra(200, dict(loai=csdl.LOAI, cap=csdl.CAP, ket_qua=csdl.KET_QUA, cau_hoi=tieu_chi.CAU_HOI, uu_tien=tieu_chi.UU_TIEN, dh=dict(bang=dieu_hanh.BANG, cap=dieu_hanh.CAP, trang_thai=dieu_hanh.TRANG_THAI, ky=dieu_hanh.KY, loai_hop=dieu_hanh.LOAI_HOP, bat_buoc=dieu_hanh.BAT_BUOC, nhom_kh=quan_tri.NHOM_KH)))
         if p == "/api/ho_so":
             ds = danh_sach(c)
             tv = {("gc1" if r[0] else "evn"): r[1] for r in c.execute("SELECT trong_genco1,count(*) FROM thu_vien GROUP BY 1")}
             nap = c.execute("SELECT gia_tri FROM thong_tin WHERE khoa='nap_luc'").fetchone()
-            return self.tra(200, dict(ds=ds, viec=viec_can_lam(ds), thu_vien=tv, nap_luc=nap[0] if nap else None))
+            return self.tra(200, dict(ds=ds, viec=viec_can_lam(ds), moc=[m for m in dieu_hanh.tong_quan(c, ds)["moc"] if m["tt"] in ("qua", "sap")], thu_vien=tv, nap_luc=nap[0] if nap else None))
         if m := re.fullmatch(r"/api/ho_so/(\d+)", p):
             return self.tra(200, chi_tiet(c, int(m[1])))
+        if p == "/api/dh":
+            return self.tra(200, {**dieu_hanh.tong_quan(c, danh_sach(c)), "qt": quan_tri.tong_quan(c)})
+        if m := re.fullmatch(r"/api/dh/(\d+)", p):
+            return self.tra(200, dieu_hanh.chi_tiet(c, int(m[1])))
         if p == "/api/thu_vien":
             tu = [t for t in so_khop.bo_dau(q.get("q", "")).split() if t]
             ra = []
@@ -347,6 +357,10 @@ class XuLy(BaseHTTPRequestHandler):
             return self.tra(200, dict(ds=ds_sao_luu(), thu_muc=SAO, nhat_ky=[dict(r) for r in c.execute("SELECT n.*,h.ma FROM nhat_ky n LEFT JOIN ho_so h ON h.id=n.ho_so_id ORDER BY n.id DESC LIMIT 60")], da_xoa=danh_sach(c, 1)))
         if p == "/api/xuat.xlsx":
             return self.tra(200, xuat_excel(c), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [("Content-Disposition", f'attachment; filename="SKKHCN_{date.today():%Y%m%d}.xlsx"')])
+        if p == "/api/ke_hoach.xlsx":
+            if not re.fullmatch(r"20[1-9]\d", q.get("nam", "")):
+                raise Loi("Chọn năm kế hoạch.")
+            return self.tra(200, quan_tri.bieu_ke_hoach(c, int(q["nam"])), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [("Content-Disposition", f'attachment; filename="Dang_ky_KH_KHCN_{q["nam"]}.xlsx"')])
         f = os.path.normpath(os.path.join(GOC, "web", "index.html" if p == "/" else urllib.parse.unquote(p).lstrip("/")))
         duoi = os.path.splitext(f)[1]
         if f.startswith(os.path.join(GOC, "web") + os.sep) and os.path.isfile(f) and duoi in KIEU:
@@ -388,6 +402,15 @@ class XuLy(BaseHTTPRequestHandler):
                 i = luu_ho_so(c, d)
                 c.commit()
                 return self.tra(200, {"id": i})
+            if p == "/api/dh/tao":
+                i = d.get("ho_so_id") or luu_ho_so(c, {k: d.get(k) for k in ("loai", "ten", "nam")})
+                dieu_hanh.luu(c, {**d, "bang": "dh", "ho_so_id": i}, ghi)
+                c.commit()
+                return self.tra(200, {"id": i})
+            if p == "/api/dh/luu":
+                i = dieu_hanh.luu(c, d, ghi)
+                c.commit()
+                return self.tra(200, {"id": i})
             if p == "/api/xet":
                 luu_xet(c, d)
             elif p == "/api/xoa_xet":
@@ -406,6 +429,14 @@ class XuLy(BaseHTTPRequestHandler):
                 kl = tieu_chi.danh_gia(d["loai"], h, d.get("tra_loi") or {}, d.get("trung") or [], bool(d.get("da_so")))
                 c.execute("INSERT INTO kiem_tra(ho_so_id,loai,tra_loi,ket_luan,trung) VALUES(?,?,?,?,?)", (h["id"], d["loai"], json.dumps(d.get("tra_loi") or {}, ensure_ascii=False), json.dumps(kl, ensure_ascii=False), json.dumps(d.get("trung") or [], ensure_ascii=False)))
                 ghi(c, "Lưu phiếu kiểm tra", h["id"], kl["ket_luan"])
+            elif p == "/api/dh/du_hop":
+                quan_tri.luu_du(c, d, ghi)
+            elif p == "/api/dh/them_muc":
+                quan_tri.them_muc(c, d, ghi)
+            elif p == "/api/dh/xoa":
+                dieu_hanh.xoa(c, d, ghi)
+            elif p == "/api/dh/ngay_le":
+                dieu_hanh.luu_ngay_le(c, d.get("ngay_le"), ghi)
             elif p == "/api/sao_luu":
                 f = sao_luu("thucong")
                 return self.tra(200, {"tep": os.path.basename(f)})

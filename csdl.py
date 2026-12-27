@@ -3,6 +3,9 @@
 import os
 import sqlite3
 
+import dieu_hanh
+import quan_tri
+
 GOC = os.path.dirname(os.path.abspath(__file__))
 TEP = os.environ.get("SKKHCN_DB") or os.path.join(GOC, "du_lieu", "sangkien.db")
 
@@ -31,7 +34,7 @@ CREATE INDEX IF NOT EXISTS i_kt ON kiem_tra(ho_so_id);
 """
 COT = ["loai", "ten", "nam", "don_vi", "tac_gia", "ty_le", "tham_gia", "thuc_trang", "noi_dung", "doi_tuong", "loi_ich",
        "ngay_nop_yt", "ngay_ap_dung", "ngay_nop_cn", "tien_do", "ghi_chu", "can_xac_minh", "nguon"]
-LOAI = {"SK": "Ý tưởng, sáng kiến", "DM": "Đổi mới sáng tạo / CCHC", "NV": "Đề tài, nhiệm vụ KHCN", "NH": "Góp ý Ngày hội ý tưởng"}
+LOAI = {"SK": "Ý tưởng, sáng kiến", "DM": "Đổi mới sáng tạo / CCHC", "NV": "Đề tài, nhiệm vụ KHCN", "DV": "Dịch vụ KHCN", "NH": "Góp ý Ngày hội ý tưởng"}
 CAP = {"yt": "Xét ý tưởng", "cty": "Cấp Công ty", "gc1": "Cấp EVNGENCO1", "evn": "Cấp EVN"}
 KET_QUA = {
     "cong_nhan": "Công nhận", "cong_nhan_dmst": "Công nhận ý tưởng ĐMST/CCHC", "khong": "Không công nhận",
@@ -47,5 +50,6 @@ def mo(tep=None):
     c = sqlite3.connect(tep, timeout=15)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
-    c.executescript(LUOC_DO)
+    c.executescript(LUOC_DO + dieu_hanh.LUOC_DO + quan_tri.LUOC_DO)
+    quan_tri.nang_cap(c)
     return c
